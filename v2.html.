@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Метро СПб</title>
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f9f9f9; color: #1a1a1a; height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+        
+        /* Главный экран - колонки */
+        .home-screen { display: flex; height: 100vh; width: 100vw; padding-top: 20px; }
+        .line-column { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; cursor: pointer; border-right: 1px solid rgba(0,0,0,0.1); padding-bottom: 20px; transition: all 0.2s; position: relative; }
+        .line-column:last-child { border-right: none; }
+        .line-column:active { opacity: 0.8; }
+        .line-title { writing-mode: vertical-rl; text-orientation: mixed; transform: rotate(180deg); color: white; font-weight: bold; font-size: 14px; opacity: 0.8; margin-bottom: auto; margin-top: 20px; }
+        .line-progress-text { color: rgba(255,255,255,0.9); font-weight: bold; font-size: 16px; margin-bottom: 10px; }
+
+        /* Экран ветки */
+        .branch-screen { background: white; height: 100vh; display: flex; flex-direction: column; }
+        .branch-header { color: white; padding: 24px 20px; border-radius: 0 0 24px 24px; box-shadow: 0 4px 12px rgba(0,0,0,0.1); position: relative; }
+        .back-btn { background: rgba(255,255,255,0.2); border: none; color: white; padding: 8px 12px; border-radius: 8px; font-size: 14px; cursor: pointer; margin-bottom: 16px; display: inline-block; }
+        .branch-header h1 { font-size: 24px; }
+        .branch-header p { opacity: 0.9; font-size: 14px; margin-top: 4px; }
+
+        .lessons-list { padding: 20px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 16px; align-items: center; }
+        .lesson-node { width: 70px; height: 70px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 24px; font-weight: bold; color: white; cursor: pointer; box-shadow: 0 4px 0 rgba(0,0,0,0.2); transition: transform 0.1s; position: relative; }
+        .lesson-node:active { transform: translateY(4px); box-shadow: none; }
+        .lesson-node.locked { background: #e0e0e0; color: #aaa; box-shadow: 0 4px 0 #ccc; cursor: not-allowed; }
+        .lesson-node.completed { background: #ffc800; box-shadow: 0 4px 0 #e5b400; color: white; }
+        
+        /* Экран урока */
+        .lesson-screen { padding: 20px; display: flex; flex-direction: column; height: 100vh; background: white; }
+        .lesson-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; }
+        .close-btn { background: none; border: none; font-size: 24px; color: #999; cursor: pointer; }
+        .progress-container { flex: 1; height: 12px; background: #eee; border-radius: 6px; margin: 0 16px; overflow: hidden; }
+        .progress-fill { height: 100%; background: #58cc02; border-radius: 6px; transition: width 0.3s; }
+        
+        .lesson-content { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+        .question { font-size: 22px; font-weight: bold; margin-bottom: 24px; text-align: center; }
+        
+        .fact-card { background: #f0f7ff; border: 2px solid #cce5ff; border-radius: 16px; padding: 24px; text-align: center; margin-bottom: 24px; }
+        .fact-card h2 { color: #0066cc; margin-bottom: 12px; }
+        .fact-card p { color: #333; font-size: 16px; line-height: 1.5; }
+
+        .option-btn { background: white; border: 2px solid #e5e5e5; border-bottom: 4px solid #e5e5e5; border-radius: 12px; padding: 16px; font-size: 16px; margin-bottom: 12px; text-align: left; cursor: pointer; width: 100%; transition: all 0.1s; }
+        .option-btn:active { transform: translateY(2px); border-bottom-width: 2px; }
+        .option-btn.correct { background: #d7ffb8; border-color: #58cc02; color: #2b6e00; }
+        .option-btn.wrong { background: #ffdfe0; border-color: #ff4b4b; color: #c40000; }
+
+        .match-container { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .match-item { padding: 16px 8px; border: 2px solid #e5e5e5; border-radius: 12px; text-align: center; font-size: 14px; font-weight: bold; cursor: pointer; background: white; }
+        .match-item.selected { border-color: #1cb0f6; background: #e1f5fe; }
+        .match-item.matched { opacity: 0.3; pointer-events: none; border-color: #58cc02; }
+
+        .input-field { width: 100%; padding: 16px; border: 2px solid #e5e5e5; border-radius: 12px; font-size: 16px; margin-bottom: 16px; outline: none; }
+        .input-field:focus { border-color: #1cb0f6; }
+
+        .bottom-panel { margin-top: auto; padding-top: 20px; }
+        .btn-check { width: 100%; padding: 16px; border: none; border-radius: 12px; background: #58cc02; color: white; font-size: 18px; font-weight: bold; cursor: pointer; box-shadow: 0 4px 0 #46a302; transition: all 0.1s; }
+        .btn-check:active:not(:disabled) { transform: translateY(4px); box-shadow: none; }
+        .btn-check:disabled { background: #e5e5e5; color: #aaa; box-shadow: none; cursor: not-allowed; }
+
+        .result-screen { text-align: center; display: flex; flex-direction: column; justify-content: center; align-items: center; height: 100vh; padding: 20px; }
+        .result-icon { font-size: 80px; margin-bottom: 20px; }
+        .result-title { font-size: 28px; font-weight: bold; margin-bottom: 12px; }
+        .result-subtitle { color: #666; font-size: 16px; margin-bottom: 32px; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useMemo, useEffect } = React;
+
+        // --- ДАННЫЕ ---
+        const lines = [
+          {
+            id: 'M1', name: 'Кировско-Выборгская', color: '#E42313',
+            stations: [
+              { id: 'm1-avtovo', name: 'Автово', attractions: ['Нарвские триумфальные ворота', 'Кировский завод'], facts: ['Станция знаменита своими колоннами из настоящего хрусталя. Архитекторы хотели показать мощь и богатство.'] },
+              { id: 'm1-baltiyskaya', name: 'Балтийская', attractions: ['Балтийский вокзал', 'Музей железных дорог'], facts: ['Выход ведет к Балтийскому вокзалу. Отсюда удобно уезжать в Петергоф.'] },
+              { id: 'm1-narvskaya', name: 'Нарвская', attractions: ['Нарвские триумфальные ворота', 'Площадь Стачек'], facts: ['Рядом находятся Нарвские ворота, построенные в честь победы в войне 1812 года.'] },
+              { id: 'm1-kirovsky-zavod', name: 'Кировский завод', attractions: ['Кировский завод', 'Музей истории завода'], facts: ['Станция названа в честь огромного завода, который работал здесь еще с 19 века.'] },
+            ]
+          },
+          { id: 'M2', name: 'Московско-Петроградская', color: '#2A6BC7', stations: [
+              { id: 'm2-petrogradskaya', name: 'Петроградская', attractions: ['Петропавловская крепость', 'Зоопарк'], facts: ['Станция находится рядом с Александровским парком. Отсюда рукой подать до Зоопарка.'] },
+              { id: 'm2-gorkovskaya', name: 'Горьковская', attractions: ['Планетарий', 'Крейсер Аврора'], facts: ['Выход ведет прямо к Александровскому парку и планетарию.'] },
+              { id: 'm2-nevsky', name: 'Невский проспект', attractions: ['Казанский собор', 'Дом Зингера'], facts: ['Один из самых глубоких выходов. Рядом Казанский собор. Переход на зеленую ветку.'] },
+          ]},
+          { id: 'M3', name: 'Невско-Василеостровская', color: '#1A8A5A', stations: [
+              { id: 'm3-gostiny-dvor', name: 'Гостиный двор', attractions: ['Гостиный двор', 'Пассаж'], facts: ['Прямой выход к огромному торговому комплексу. Переход на синюю ветку.'] },
+              { id: 'm3-mayakovskaya', name: 'Маяковская', attractions: ['Невский проспект', 'Площадь Восстания'], facts: ['Выход на Невский проспект. Переход на красную ветку.'] },
+          ]},
+          { id: 'M4', name: 'Правобережная', color: '#F58220', stations: [] },
+          { id: 'M5', name: 'Фрунзенско-Приморская', color: '#A862A4', stations: [] },
+          { id: 'M6', name: 'Красносельско-Калининская', color: '#B9A37A', stations: [] },
+        ];
+
+        // --- ПРОГРЕСС ---
+        const KEY = 'metro-piter-progress-v2';
+        const loadProgress = () => { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch { return {}; } };
+        const saveProgress = (p) => localStorage.setItem(KEY, JSON.stringify(p));
+        
+        // Вычисляем прогресс ветки (на основе пройденных уроков)
+        const getLineProgress = (line) => { 
+            if (!line.stations.length) return 0; 
+            const p = loadProgress(); 
+            // Для простоты: 1 станция = 1 урок
+            const learned = line.stations.filter(s => p[s.id]).length; 
+            return Math.round((learned / line.stations.length) * 100); 
+        };
+
+        const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+
+        // --- ЭКРАНЫ ---
+
+        function Home({ onSelectLine }) {
+            return (
+                <div className="home-screen">
+                    {lines.map(line => {
+                        const progress = getLineProgress(line);
+                        return (
+                            <div 
+                                key={line.id} 
+                                className="line-column" 
+                                style={{ backgroundColor: line.color }} 
+                                onClick={() => onSelectLine(line)}
+                            >
+                                <div className="line-title">{line.name}</div>
+                                <div className="line-progress-text">{progress}%</div>
+                            </div>
+                        );
+                    })}
+                </div>
+            );
+        }
+
+        function Lesson({ line, station, onFinish }) {
+            const [step, setStep] = useState(0); // 0 - факт, 1 - квиз, 2 - соедини, 3 - ввод
+            
+            // Шаг 1: Факт
+            const [factRead, setFactRead] = useState(false);
+            
+            // Шаг 2: Квиз
+            const correctAnswer = station.attractions[0];
+            const [options] = useState(() => {
+                const otherAttractions = line.stations.filter(s => s.id !== station.id).map(s => s.attractions[0]);
+                return shuffle([correctAnswer, ...shuffle(otherAttractions).slice(0, 3)]);
+            });
+            const [quizSelected, setQuizSelected] = useState(null);
+
+            // Шаг 3: Соедини
+            const matchRound = useMemo(() => {
+                const others = line.stations.filter(s => s.id !== station.id).slice(0, 3);
+                return shuffle([station, ...others]);
+            }, [line, station]);
+            const rightItems = useMemo(() => shuffle(matchRound.map(s => ({ id: s.id, text: s.attractions[0] }))), [matchRound]);
+            const [selectedLeft, setSelectedLeft] = useState(null);
+            const [matched, setMatched] = useState([]);
+
+            // Шаг 4: Ввод
+            const [inputValue, setInputValue] = useState('');
+
+            // Обработка кнопки "Продолжить"
+            const handleNext = () => {
+                if (step === 0) {
+                    setStep(1);
+                } else if (step === 1) {
+                    if (quizSelected === correctAnswer) setStep(2);
+                } else if (step === 2) {
+                    if (matched.length === matchRound.length) setStep(3);
+                } else if (step === 3) {
+                    const isCorrect = inputValue.toLowerCase().trim().replace(/ё/g, 'е') === correctAnswer.toLowerCase().trim().replace(/ё/g, 'е');
+                    if (isCorrect) {
+                        // Сохраняем прогресс
+                        const p = loadProgress();
+                        p[station.id] = true;
+                        saveProgress(p);
+                        onFinish();
+                    }
+                }
+            };
+
+            const handleMatch = (rightId) => {
+                if (!selectedLeft) return;
+                if (selectedLeft === rightId) {
+                    setMatched([...matched, rightId]);
+                    setSelectedLeft(null);
+                } else {
+                    // Анимация ошибки (можно опустить для простоты)
+                    setSelectedLeft(null);
+                }
+            };
+
+            const progressPercent = (step / 4) * 100;
+
+            return (
+                <div className="lesson-screen">
+                    <div className="lesson-header">
+                        <button className="close-btn" onClick={onFinish}>✕</button>
+                        <div className="progress-container">
+                            <div className="progress-fill" style={{ width: `${progressPercent}%`, background: line.color }}></div>
+                        </div>
+                    </div>
+
+                    <div className="lesson-content">
+                        {step === 0 && (
+                            <div className="fact-card">
+                                <h2>{station.name}</h2>
+                                <p>{station.facts[0]}</p>
+                            </div>
+                        )}
+
+                        {step === 1 && (
+                            <div>
+                                <div className="question">Что находится рядом со станцией {station.name}?</div>
+                                {options.map(opt => {
+                                    let cls = "option-btn";
+                                    if (quizSelected) {
+                                        if (opt === correctAnswer) cls += " correct";
+                                        else if (opt === quizSelected) cls += " wrong";
+                                    }
+                                    return (
+                                        <button key={opt} className={cls} onClick={() => !quizSelected && setQuizSelected(opt)}>
+                                            {opt}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
+
+                        {step === 2 && (
+                            <div>
+                                <div className="question">Соедини станции и места</div>
+                                <div className="match-container">
+                                    <div>
+                                        {matchRound.map(s => (
+                                            <div key={s.id} className={`match-item ${selectedLeft === s.id ? 'selected' : ''} ${matched.includes(s.id) ? 'matched' : ''}`} onClick={() => !matched.includes(s.id) && setSelectedLeft(s.id)} style={{marginBottom: 10}}>
+                                                {s.name}
+                                            </div>
+                                        ))}
+                                    </div>
+                                    <div>
+                                        {rightItems.map(r => (
+                                            <div key={r.id} className={`match-item ${matched.includes(r.id) ? 'matched' : ''}`} onClick={() => handleMatch(r.id)} style={{marginBottom: 10}}>
+                                                {r.text}
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {step === 3 && (
+                            <div>
+                                <div className="question">Напиши, что находится рядом со станцией {station.name}</div>
+                                <input 
+                                    type="text" 
+                                    className="input-field" 
+                                    value={inputValue} 
+                                    onChange={(e) => setInputValue(e.target.value)} 
+                                    placeholder="Твой ответ..."
+                                />
+                                {inputValue && inputValue.toLowerCase().trim().replace(/ё/g, 'е') !== correctAnswer.toLowerCase().trim().replace(/ё/g, 'е') && (
+                                    <div style={{ color: '#ff4b4b', fontSize: 14 }}>Пока неверно. Попробуй еще!</div>
+                                )}
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="bottom-panel">
+                        <button 
+                            className="btn-check" 
+                            onClick={handleNext}
+                            disabled={
+                                (step === 0 && false) || // Факт всегда можно пролистать
+                                (step === 1 && !quizSelected) ||
+                                (step === 2 && matched.length !== matchRound.length) ||
+                                (step === 3 && inputValue.toLowerCase().trim().replace(/ё/g, 'е') !== correctAnswer.toLowerCase().trim().replace(/ё/g, 'е'))
+                            }
+                        >
+                            {step === 3 ? 'Завершить урок' : 'Продолжить'}
+                        </button>
+                    </div>
+                </div>
+            );
+        }
+
+        function Branch({ line, onBack }) {
+            const [activeLesson, setActiveLesson] = useState(null);
+            const progress = loadProgress();
+            const lineProgress = getLineProgress(line);
+
+            if (activeLesson) {
+                return (
+                    <Lesson 
+                        line={line} 
+                        station={activeLesson} 
+                        onFinish={() => setActiveLesson(null)} 
+                    />
+                );
+            }
+
+            return (
+                <div className="branch-screen">
+                    <div className="branch-header" style={{ backgroundColor: line.color }}>
+                        <button className="back-btn" onClick={onBack}>← Назад</button>
+                        <h1>{line.name}</h1>
+                        <p>Изучено на {lineProgress}%</p>
+                    </div>
+                    
+                    <div className="lessons-list">
+                        {line.stations.map((station, index) => {
+                            const isLearned = progress[station.id];
+                            return (
+                                <div 
+                                    key={station.id} 
+                                    className={`lesson-node ${isLearned ? 'completed' : ''}`}
+                                    style={{ backgroundColor: isLearned ? '#ffc800' : line.color }}
+                                    onClick={() => setActiveLesson(station)}
+                                >
+                                    {isLearned ? '★' : index + 1}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            );
+        }
+
+        function App() {
+            const [selectedLine, setSelectedLine] = useState(null);
+            
+            if (selectedLine) {
+                return <Branch line={selectedLine} onBack={() => setSelectedLine(null)} />;
+            }
+            return <Home onSelectLine={setSelectedLine} />;
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
